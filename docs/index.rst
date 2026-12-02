@@ -975,3 +975,84 @@ cache among all instances of its class.
 .. _mutable: https://docs.python.org/3/glossary.html#term-mutable
 .. _pickled: https://docs.python.org/3/library/pickle.html
 .. _thread-safe: https://en.wikipedia.org/wiki/Thread_safety
+
+
+*******************************************************************
+:mod:`cachetools.aio` --- Asynchronous memoizing decorators
+*******************************************************************
+
+.. module:: cachetools.aio
+
+This module provides :func:`acached` and :func:`acachedmethod`,
+asynchronous counterparts of :func:`cachetools.cached` and
+:func:`cachetools.cachedmethod` for coroutine functions and methods.
+The `cache` argument is a mutable mapping as usual, and the cache
+itself is synchronous: individual cache operations are immediate and
+do not require an asynchronous cache implementation.
+
+While a coroutine for a given key is running, concurrent calls with
+the same key share a single :class:`asyncio.Task` instead of running
+the wrapped function repeatedly.  The result is stored in `cache`
+only after the shared task completes successfully, so the cache never
+holds a coroutine or task object as a value.  If the coroutine raises,
+the exception is propagated to all waiting calls and the key is not
+cached, so a later call runs the function again.  Cancelling one
+waiting call, for example with :func:`asyncio.wait_for`, does not
+cancel the shared task, which still completes and stores its result
+for the remaining callers.
+
+.. testcode::
+
+   import asyncio
+
+   from cachetools.aio import acached
+
+   calls = {"count": 0}
+
+   @acached(cache=LRUCache(maxsize=32))
+   async def get_order(order_id):
+       calls["count"] += 1
+       await asyncio.sleep(0)
+       return {"id": order_id}
+
+   async def main():
+       results = await asyncio.gather(
+           *(get_order(1) for _ in range(3))
+       )
+       assert calls["count"] == 1
+       assert all(result is results[0] for result in results)
+       assert await get_order(1) is results[0]
+       assert calls["count"] == 1
+
+   asyncio.run(main())
+
+.. decorator:: acached(cache, key=cachetools.keys.hashkey, *, info=False)
+
+   Decorator to wrap a coroutine function with a memoizing callable
+   that saves results in `cache`.
+
+   The `cache` and `key` parameters behave as for
+   :func:`cachetools.cached`, with the same handling of a
+   :exc:`ValueError` raised when storing an oversized value.  The
+   `info` parameter is keyword-only.  When `info` is true, the
+   wrapper provides a :meth:`cache_info()` function returning a
+   :class:`~cachetools.CacheInfo` instance; concurrent callers that
+   share an in-flight result are counted as cache hits.  The wrapper
+   exposes the `cache` and `cache_key` attributes and a
+   :meth:`cache_clear()` function.  Like the wrappers returned by
+   :func:`cachetools.cached`, it is an object rather than a plain
+   function and copies as itself.
+
+.. decorator:: acachedmethod(cache, key=cachetools.keys.methodkey, *, info=False)
+
+   Decorator to wrap an asynchronous method with a memoizing callable
+   that saves results in a per-instance cache.
+
+   As with :func:`cachetools.cachedmethod`, `cache` is a callable that
+   receives the instance as its sole argument and returns the cache
+   mapping for that instance, and the default `key` is
+   :func:`cachetools.keys.methodkey`, which ignores the implicit
+   `self` argument.  The same single-flight coalescing, exception and
+   cancellation semantics as for :func:`acached` apply, and the
+   optional `info` option provides per-instance
+   :meth:`cache_info()` and :meth:`cache_clear()` functions.

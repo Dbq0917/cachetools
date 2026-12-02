@@ -50,6 +50,28 @@ function decorator.
    def get_weather(place):
        return owm.weather_manager().weather_at_place(place).weather
 
+Asynchronous coroutine functions are supported by
+``cachetools.aio.acached``.  Concurrent calls with the same key share
+one in-flight task, so the wrapped coroutine runs only once, and
+raised exceptions are not cached:
+
+.. code-block:: python
+
+   import asyncio
+
+   from cachetools import LRUCache
+   from cachetools.aio import acached
+
+   @acached(cache=LRUCache(maxsize=32))
+   async def get_order(order_id):
+       return await fetch_order(order_id)
+
+   async def main():
+       # The three concurrent calls share a single fetch_order() run.
+       orders = await asyncio.gather(*(get_order(1) for _ in range(3)))
+
+   asyncio.run(main())
+
 For the purpose of this module, a *cache* is a mutable_ mapping_ of a
 fixed maximum size.  When the cache is full, i.e. by adding another
 item the cache would exceed its maximum size, the cache must choose

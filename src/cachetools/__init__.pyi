@@ -15,6 +15,9 @@ from typing import (
     type_check_only,
 )
 
+from .aio import acached as acached
+from .aio import acachedmethod as acachedmethod
+
 __all__: Final = (
     "Cache",
     "CacheInfo",
@@ -24,9 +27,12 @@ __all__: Final = (
     "RRCache",
     "TLRUCache",
     "TTLCache",
+    "acached",
+    "acachedmethod",
     "cached",
     "cachedmethod",
 )
+
 __version__: str
 
 _P = ParamSpec("_P")
@@ -144,6 +150,10 @@ class CacheInfo(NamedTuple):
     misses: int
     maxsize: float | None
     currsize: float
+    @classmethod
+    def _make_info(
+        cls, cache: MutableMapping[Any, Any], hits: int, misses: int
+    ) -> CacheInfo: ...
 
 @type_check_only
 class _AbstractCondition(AbstractContextManager[Any], Protocol):
